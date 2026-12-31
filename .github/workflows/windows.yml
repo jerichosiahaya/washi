@@ -28,6 +28,12 @@ jobs:
           if-no-files-found: error
       - name: Run the app on a real desktop
         run: scripts/check-windows.ps1 -App src-tauri/target/release/washi.exe -Out checks
+      - name: Show the results on the run page
+        if: always()
+        run: |
+          $lines = Get-Content checks/result.txt
+          '```', $lines, '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "::notice title=Desktop check::$($lines -join '%0A')"
       - name: Keep the pictures and results
         if: always()
         uses: actions/upload-artifact@v7

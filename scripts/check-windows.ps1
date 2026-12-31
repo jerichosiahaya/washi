@@ -46,6 +46,12 @@ function Shot($name) {
   $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
   $image.Save((Join-Path $Out "$name.png")); $g.Dispose(); $image.Dispose()
 }
+function Color-At($x, $y) {
+  $dot = New-Object System.Drawing.Bitmap 1, 1
+  $g = [System.Drawing.Graphics]::FromImage($dot)
+  $g.CopyFromScreen($x, $y, 0, 0, $dot.Size)
+  $dot.GetPixel(0, 0); $g.Dispose(); $dot.Dispose()
+}
 function Mouse($flag) { [Desk]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
 function Click($x, $y) { [Desk]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 150; Mouse 2; Mouse 4; Start-Sleep -Milliseconds 400 }
 function Open-Washi($count, [string[]]$with = @()) {
@@ -106,6 +112,9 @@ function Close-Washi($p) { Family $p.Id | ForEach-Object { Stop-Process -Id $_ -
   Check 'the pin puts it on top' ([Desk]::OnTop($w))
   $other.Show(); $other.Activate(); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep 1; [System.Windows.Forms.Application]::DoEvents(); Shot '4-pinned'
   Check 'pinned stays over another app' ([Desk]::At($x, $y) -eq $w)
+  $clear = Color-At ($c.L + 6) ($c.T + 6); $paper = Color-At ($c.L + 150) ($c.T + 233)
+  Check 'the margin is see-through' ($clear.R -eq 47 -and $clear.G -eq 79 -and $clear.B -eq 79) "$($clear.R),$($clear.G),$($clear.B)"
+  Check 'the paper is drawn' ($paper.R -gt 215 -and $paper.G -gt 150 -and $paper.B -gt 150) "$($paper.R),$($paper.G),$($paper.B)"
   $other.Close(); [System.Windows.Forms.Application]::DoEvents()
   Measure-Washi $p.Id '1 note'
 
