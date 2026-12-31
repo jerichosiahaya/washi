@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Washi</title>
+<link rel="stylesheet" href="note.css">
+</head>
+<body>
+<article class="note" id="note">
+  <div class="shade"></div>
+  <div class="sheet">
+    <input id="title" aria-label="Note title" placeholder="A little title" maxlength="60" spellcheck="false" autocomplete="off">
+    <textarea id="text" aria-label="Note text" placeholder="Write something..." spellcheck="false"></textarea>
+    <p id="unsaved" role="alert" hidden>Not saved. Is the disk full?</p>
+  </div>
+  <div class="tape"></div>
+  <img class="flower" src="cosmos.svg" alt="" draggable="false">
+  <button id="pin" aria-pressed="false" aria-label="Pin on top" title="Pin on top">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path class="needle" d="M12 14v8"/>
+      <path class="head" d="M8 2.5h8l-1.2 6 3.2 3.2V14H6v-2.3l3.2-3.2z"/>
+    </svg>
+  </button>
+</article>
+<script src="note.js"></script>
+</body>
+</html>

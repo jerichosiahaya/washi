@@ -1,0 +1,131 @@
+@font-face { font-family: Gaegu; font-weight: 400; src: url(fonts/gaegu-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Gaegu; font-weight: 700; src: url(fonts/gaegu-latin-700-normal.woff2) format("woff2"); }
+
+:root {
+  --ink: #4a3346;
+  --accent: #c2476a;
+  --rule: #efb3c1;
+  --paper: #fffaf0;
+  --tint: #e0607f8c;
+  --shade: rgba(74, 51, 70, .26);
+  --line: 26px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  cursor: grab;
+}
+
+/* The clear margin leaves room for the tape, the flower and the tilt. */
+.note {
+  position: absolute;
+  inset: 28px 28px 30px;
+  color: var(--ink);
+  font: 21px/var(--line) Gaegu, "Segoe Print", cursive;
+  rotate: -2deg;
+  transition: rotate .18s ease-out;
+}
+/* Straight while typing, so the letters stay sharp. */
+.note:has(input:focus, textarea:focus) { rotate: 0deg; }
+
+.shade, .sheet { position: absolute; inset: 0; border-radius: 9px; }
+.shade { translate: 4px 6px; background: var(--shade); }
+.sheet {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 0 14px;
+  background: url(paper.svg) var(--paper);
+}
+
+input, textarea {
+  width: 100%;
+  margin: 0;
+  padding: 0 18px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: text;
+  user-select: text;
+}
+::placeholder { color: inherit; opacity: .68; }
+::selection { background: var(--tint); }
+
+#title {
+  flex: none;
+  height: 38px;
+  padding-right: 34px;
+  border-bottom: 2px solid var(--accent);
+  font-size: 26px;
+  font-weight: 700;
+}
+#text {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  /* Ruled lines that move with the words. */
+  background: repeating-linear-gradient(transparent 0 25px, var(--rule) 25px 26px) local;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+#unsaved {
+  flex: none;
+  margin: 0;
+  padding: 0 60px 0 18px;
+  color: #a3223f;
+  font-size: 16px;
+  line-height: 18px;
+}
+
+.tape {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  width: 94px;
+  height: 30px;
+  margin-left: -47px;
+  rotate: -3deg;
+  opacity: .93;
+  background:
+    repeating-linear-gradient(90deg, var(--tint) 0 7px, transparent 7px 14px),
+    repeating-linear-gradient(var(--tint) 0 7px, transparent 7px 14px),
+    #fff;
+  clip-path: polygon(0 0, 4% 12%, 0 25%, 4% 37%, 0 50%, 4% 62%, 0 75%, 4% 88%, 0 100%, 100% 100%, 96% 88%, 100% 75%, 96% 62%, 100% 50%, 96% 37%, 100% 25%, 96% 12%, 100% 0);
+}
+.flower {
+  position: absolute;
+  right: -18px;
+  bottom: -18px;
+  width: 78px;
+  height: 78px;
+  pointer-events: none;
+}
+
+#pin {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 34px;
+  height: 34px;
+  padding: 5px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+#pin:hover { background: #c2476a22; }
+#pin:focus-visible { outline: 2px dashed var(--accent); }
+#pin svg { display: block; width: 100%; height: 100%; rotate: 40deg; transition: rotate .15s; }
+#pin path { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#pin[aria-pressed=true] svg { rotate: 0deg; }
+#pin[aria-pressed=true] .head { fill: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

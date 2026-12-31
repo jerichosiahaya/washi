@@ -1,0 +1,36 @@
+name: Windows app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test the saving code
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build the app
+        working-directory: src-tauri
+        run: cargo build --release --locked
+      - name: Keep the app file
+        uses: actions/upload-artifact@v7
+        with:
+          name: Washi-windows
+          path: src-tauri/target/release/washi.exe
+          if-no-files-found: error
+      - name: Run the app on a real desktop
+        run: scripts/check-windows.ps1 -App src-tauri/target/release/washi.exe -Out checks
+      - name: Keep the pictures and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: checks
+          path: checks
