@@ -4,6 +4,7 @@ on:
   push:
     branches: [blood]
   workflow_dispatch:
+  workflow_call: # the release on main builds this version too
 
 permissions:
   contents: read
@@ -17,6 +18,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: blood
       - name: Install Blood
         run: |
           Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" -OutFile "$env:RUNNER_TEMP\install.ps1"

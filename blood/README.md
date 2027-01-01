@@ -27,7 +27,7 @@ Everything else works the same: dragging, writing, the pin, coming back after a 
 
 ## Get it
 
-There is no release. Sign in to GitHub, open [the newest build](https://github.com/jerichosiahaya/washi/actions/workflows/blood.yml?query=branch%3Ablood+is%3Asuccess) and download **Washi-Blood-windows**. The app is not signed, so Windows may warn you.
+Download the file that ends in **Blood.exe** from [the newest release](https://github.com/jerichosiahaya/washi/releases) and open it. There is nothing to install. The app is not signed, so Windows may warn you.
 
 ## Build it
 
