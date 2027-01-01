@@ -1,0 +1,319 @@
+/// The note itself: its state, how it is drawn, and what it does.
+namespace washi
+
+/// What `win/desk.c` does for the note: the tray icon, one running copy, dragging and the pin.
+pub extern service Desk {
+    fn start() -> u32 = "washi_start"
+    fn take() -> u32 = "washi_take"
+    fn stop() = "washi_stop"
+    fn font(which: u32, mut path: [u8]) -> u64 = "washi_font"
+    fn card(mut pixels: [u8]) -> u64 = "washi_card"
+    fn dress(host: u64, x: i32, y: i32, place: u32, top: u32) = "washi_dress"
+    fn top(host: u64, on: u32) = "washi_top"
+    fn drag(host: u64) = "washi_drag"
+    fn front(host: u64) = "washi_front"
+    fn spot(host: u64, mut x: i32, mut y: i32) -> u32 = "washi_spot"
+}
+
+// What the tray menu asked for.
+priv const FIND: u32 = 1
+priv const OPEN_TEST: u32 = 2
+priv const CLOSE_TEST: u32 = 4
+priv const QUIT: u32 = 8
+
+// How `Desk.dress` places a new window.
+priv const PLACE_SAVED: u32 = 0
+priv const PLACE_CENTER: u32 = 1
+priv const PLACE_GRID: u32 = 2
+
+/// Paper plus the clear margin for the tape and the flower.
+priv const W: f32 = 300.0
+priv const H: f32 = 330.0
+/// `art/card.py` draws the card at twice its size, four bytes to a pixel.
+priv const CARD_BYTES: u64 = 600 * 660 * 4
+priv const TEST_COPIES: u64 = 7
+priv const SAVE_DELAY_NS: u64 = 500_000_000
+priv const FACE_TEXT: u8 = 16
+priv const FACE_TITLE: u8 = 17
+priv const INK: u32 = 0x4a3346
+priv const ACCENT: u32 = 0xc2476a
+
+pub enum Msg {
+    Title(u64, ui.FieldChange)
+    Body(u64, ui.EditorChange)
+    ToBody
+    Pin(u64)
+    Drag(u64)
+    Close(u64)
+    SaveNow
+    Quit
+}
+
+/// One open window. Number 0 is the saved note; the rest are for the memory test.
+pub struct Pad {
+    title: ui.TextField
+    book: ui.SharedDocument
+    pane: ui.authority.Owner
+    pinned: bool = false
+    /// Hidden until it is placed and its paper is loaded.
+    ready: bool = false
+    shown: bool = true
+    image: ui.ImageId = ui.ImageId.none()
+}
+
+pub struct State {
+    pads: Vec<Pad> = []
+    opened: u64 = 0
+    position: Option<Position> = .None
+    changed: bool = false
+    save_at: Option<u64> = .None
+    save_now: bool = false
+    unsaved: bool = false
+    drag: Option<u64> = .None
+    pin: Option<u64> = .None
+    quit: bool = false
+}
+
+fn State.add(mut s: State, title: str, move text: str, pinned: bool) {
+    s.opened += 1
+    let field = ui.TextField {}
+    field.set(title)
+    let .Some(book) = ui.SharedDocument.new(ui.key("text").index(s.opened), move text, ui.doc.HistoryLimit {}, 1) else { return }
+    // `Runner` numbers its windows 1, 2, 3 in the order they open.
+    let .Some(pane) = book.mount(ui.key("pane").index(s.opened), s.opened) else { return }
+    s.pads.push(Pad { title: move field, book: move book, pane, pinned })
+}
+
+fn State.saved(s: State) -> Book {
+    let p = s.pads[0]
+    Book { notes: [Note {
+        title: p.title.value.clone()
+        text: p.book.text().to_owned()
+        layer: if p.pinned { "top" } else { "normal" }
+        position: s.position
+    }] }
+}
+
+fn shell(s: State, mut sh: ui.app.Shell<u64, Msg>) {
+    for i in 0..s.pads.len() {
+        let p = s.pads[i]
+        sh.window_with(i, "Washi", ui.app.WindowSpec {
+            kind: .FloatingPanel {
+                size: ui.Size { w: W, h: H }
+                focus: .Activating
+                visible: p.ready && p.shown
+            }
+            theme: .Light
+        })
+        // Alt+F4 only hides the note. "Find my note" brings it back.
+        sh.on_close(.Close(i))
+    }
+    sh.on_quit(.Quit)
+    if s.save_at is .Some(t) { sh.at("save", t, .SaveNow) }
+}
+
+/// True over the title, the words and the pin. Everywhere else moves the note.
+fn is_control(x: f32, y: f32) -> bool {
+    let words = x >= 28.0 && x < 272.0 && y >= 52.0 && y < 272.0
+    let pin = x >= 236.0 && x < 270.0 && y >= 30.0 && y < 64.0
+    words || pin
+}
+
+fn ink(empty: bool) -> ui.Color { ui.Color.from_rgb(INK, if empty { 0.68 } else { 1.0 }) }
+
+/// A point of the pin drawing, turned around its middle.
+fn at(x: f32, y: f32, turn: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(5.0 + x, 5.0 + y).rotate(ui.canvas.Pt.new(17.0, 17.0), turn)
+}
+
+fn draw_pin(mut c: ui.canvas.Ctx, pinned: bool) {
+    let turn: f32 = if pinned { 0.0 } else { 0.698 }
+    let red = ui.Color.from_rgb(ACCENT, 1.0)
+    let line = ui.canvas.StrokeStyle { width: 1.8, ink: red }
+    let head: [(f32, f32); 8] = [(8.0, 2.5), (16.0, 2.5), (14.8, 8.5), (18.0, 11.7), (18.0, 14.0), (6.0, 14.0), (6.0, 11.7), (9.2, 8.5)]
+    c.line(at(12.0, 14.0, turn), at(12.0, 22.0, turn), line)
+    for i in 0..8u64 {
+        let a = head[i]
+        let b = head[(i + 1) % 8]
+        c.line(at(a.0, a.1, turn), at(b.0, b.1, turn), line)
+        if pinned { c.tri_solid(at(12.0, 9.5, turn), at(a.0, a.1, turn), at(b.0, b.1, turn), red, 0u32) }
+    }
+}
+
+fn draw(id: u64, s: State, mut v: ui.View<Msg>) {
+    if id >= s.pads.len() { return }
+    let p = s.pads[id]
+    v.stack("note", ui.Box { w: .Fixed(W), h: .Fixed(H) }) { mut v =>
+        if !p.image.is_none() {
+            v.image("card", ui.Size { w: W, h: H }, p.image)
+            v.decorative()
+        }
+        v.col("sheet", ui.Box { w: .Fixed(W), h: .Fixed(H), pad: ui.Insets { left: 28.0, top: 52.0, right: 28.0, bottom: 0.0 } }) { mut v =>
+            let title = v.style(ui.Style {
+                color: .Some(ink(p.title.value.is_empty()))
+                caret_ink: .Some(ink(false))
+                bg: .Some(ui.Color.clear())
+                pad: ui.Insets { left: 18.0, top: 0.0, right: 34.0, bottom: 0.0 }
+            })
+            v.text_field("title", "A little title", p.title, ui.FieldSpec {
+                h: .Fixed(38.0), font: .Some(ui.Font.sized(26.0, FACE_TITLE)), style: title
+            }) { move c => .Title(id, move c) }
+            v.on_key(.Enter, ui.Mods {}, .ToBody)
+            let words = v.style(ui.Style {
+                color: .Some(ink(p.book.is_empty()))
+                caret_ink: .Some(ink(false))
+                bg: .Some(ui.Color.clear())
+                pad: ui.Insets.xy(18.0, 0.0)
+            })
+            let font = ui.Font { line_height: 26.0, trim_line_height: false, ..ui.Font.sized(21.0, FACE_TEXT) }
+            v.editor("text", "Write something...", p.book, p.pane, ui.EditorSpec {
+                h: .Fixed(182.0), font: .Some(font), style: words
+            }) { move c => .Body(id, move c) }
+            if s.unsaved {
+                let warn = v.style(ui.Style {
+                    color: .Some(ui.Color.from_rgb(0xa3223f, 1.0))
+                    font: ui.Font.sized(16.0, FACE_TEXT)
+                    pad: ui.Insets.xy(18.0, 0.0)
+                })
+                v.text("unsaved", "Not saved. Is the disk full?", warn)
+            }
+        }
+        v.col("corner", ui.Box { w: .Fixed(W), h: .Fixed(70.0), pad: ui.Insets { left: 236.0, top: 30.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            let round = v.style(ui.Style { radius: 17.0, hover_bg: .Some(ui.Color.from_rgb(ACCENT, 0.13)) })
+            v.stack("pin", ui.Box { w: .Fixed(34.0), h: .Fixed(34.0), style: round }) { mut v =>
+                v.on_click(.Pin(id))
+                v.canvas_static("drawing", ui.Size { w: 34.0, h: 34.0 }) { mut c => draw_pin(mut c, p.pinned) }
+            }
+            v.describe_switch(p.pinned)
+        }
+    }
+    v.on_input_masked(ui.InputMask.of(.Down)) { move e =>
+        match e.kind {
+            .Down { button, .. } => if button is .Left && !is_control(e.x, e.y) { .Send(.Drag(id)) } else { .Pass }
+            _ => .Pass
+        }
+    }
+}
+
+fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Title(id, change) => if id < s.pads.len() {
+            let before = s.pads[id].title.rev
+            let _ = s.pads[id].title.apply_change(change)
+            if id == 0 && s.pads[id].title.rev != before { s.changed = true }
+        }
+        .Body(id, change) => if id < s.pads.len() {
+            let edited = s.pads[id].book.apply_change(change) is .Some(_)
+            if id == 0 && edited { s.changed = true }
+        }
+        .ToBody => cmds.focus(ui.key("note").child("sheet").child("text"))
+        .Pin(id) => if id < s.pads.len() {
+            s.pads[id].pinned = !s.pads[id].pinned
+            s.pin = .Some(id)
+            if id == 0 { s.changed = true }
+        }
+        .Drag(id) => s.drag = .Some(id)
+        .Close(id) => if id < s.pads.len() { s.pads[id].shown = false }
+        .SaveNow => s.save_now = true
+        .Quit => s.quit = true
+    }
+}
+
+fn font_path(which: u32) -> Option<str> needs { Desk } {
+    let bytes: Vec<u8> = Vec.filled(1024, 0)
+    let n = Desk.font(which, mut bytes.items.slice_mut(0, 1024))
+    if n == 0 { return .None }
+    let text = std.text.from_utf8_slice(bytes.view_of()[0..n]) ?? ""
+    .Some(move text)
+}
+
+fn open_tests(mut s: State) {
+    while s.pads.len() < TEST_COPIES + 1 {
+        s.add("Test note", "One of 7 extra notes for the memory test.\nThis one is not saved.", false)
+    }
+}
+
+fn run(home: str, test_notes: bool) -> u8 needs { std.sys.Fs, std.sys.Clock, ui.WindowHost, Desk } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(home)?
+    let path = "$home\\notes.json"
+    let book = load(path)?
+    let s = State { position: book.notes[0].position }
+    s.add(book.notes[0].title, book.notes[0].text.clone(), book.notes[0].layer == "top")
+    if test_notes { open_tests(mut s) }
+
+    let r = ui.app.Runner.open<u64, Msg>()
+    defer r.close()
+    r.set_quit_policy(.Explicit)
+    if font_path(0) is .Some(f) { r.font(FACE_TEXT, f) }
+    if font_path(1) is .Some(f) { r.font(FACE_TITLE, f) }
+
+    let bring = false
+    r.wake_now()
+    while r.next(mut s, shell, draw, on) {
+        for i in 0..s.pads.len() {
+            let host = r.window_handle(i)
+            if s.pads[i].ready || host == 0 { continue }
+            let image = ui.ImageId.none()
+            let pixels: Vec<u8> = Vec.filled(CARD_BYTES, 0)
+            if Desk.card(mut pixels.items.slice_mut(0, CARD_BYTES)) != 0 {
+                let _ = r.with_window(i) { mut w => image = w.upload_image(pixels.view_of(), 600, 660) }
+            }
+            s.pads[i].image = image
+            s.pads[i].ready = true
+            let at = s.position ?? Position { x: i.to_i32() - 1, y: 0 }
+            let place = if i > 0 { PLACE_GRID } else if s.position is .None { PLACE_CENTER } else { PLACE_SAVED }
+            Desk.dress(host, if i > 0 { i.to_i32() - 1 } else { at.x }, at.y, place, if s.pads[i].pinned { 1 } else { 0 })
+            r.invalidate(i)
+            r.wake_now()
+        }
+
+        if s.drag is .Some(id) { s.drag = .None; Desk.drag(r.window_handle(id)) }
+        if s.pin is .Some(id) && id < s.pads.len() {
+            s.pin = .None
+            Desk.top(r.window_handle(id), if s.pads[id].pinned { 1 } else { 0 })
+        }
+        if bring { bring = false; Desk.front(r.window_handle(0)) }
+
+        let asked = Desk.take()
+        if (asked & FIND) != 0 { s.pads[0].shown = true; bring = true; r.wake_now() }
+        if (asked & OPEN_TEST) != 0 { open_tests(mut s); r.wake_now() }
+        if (asked & CLOSE_TEST) != 0 {
+            while s.pads.len() > 1 { let _ = s.pads.pop() ?? break }
+            r.wake_now()
+        }
+
+        let x: i32 = 0
+        let y: i32 = 0
+        if s.pads[0].ready && Desk.spot(r.window_handle(0), mut x, mut y) != 0 {
+            let here = Position { x, y }
+            if s.position != .Some(here) { s.position = .Some(here); s.changed = true }
+        }
+        // Saves half a second after the last change.
+        if s.changed {
+            s.changed = false
+            s.save_at = .Some(r.now_ns() + SAVE_DELAY_NS)
+            r.wake_now()
+        }
+        let leaving = s.quit || (asked & QUIT) != 0
+        if s.save_now || (leaving && s.save_at is .Some(_)) {
+            s.save_now = false
+            s.save_at = .None
+            let failed = (try save(path, s.saved())) is .Err(_)
+            if failed != s.unsaved { s.unsaved = failed; r.invalidate(0) }
+        }
+        if leaving { r.request_quit() }
+    }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, Desk } {
+        // A second start only brings the first one's note to the front.
+        if Desk.start() == 0 { return 0 }
+        defer Desk.stop()
+        let .Some(folder) = std.sys.Env.var("APPDATA") else { return 3 }
+        let home = "$folder\\io.github.jerichosiahaya.washi-blood"
+        let test_notes = std.os.args().contains("--test-notes")
+        run(home, test_notes) catch { _ => 1 }
+    }
+}

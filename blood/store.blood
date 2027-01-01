@@ -1,0 +1,50 @@
+/// The saved note: one small JSON file in the same shape as the Rust version's.
+namespace washi
+
+/// Where the note sits, in real screen pixels.
+@derive(std.Json, Copy, Eq, Show)
+pub struct Position {
+    pub x: i32
+    pub y: i32
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Note {
+    pub id: str = "n1"
+    pub title: str = ""
+    pub text: str = ""
+    /// "normal" lets other windows cover the note. "top" keeps it over them.
+    pub layer: str = "normal"
+    pub position: Option<Position> = .None
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Book {
+    pub version: u32 = 1
+    pub notes: Vec<Note>
+}
+
+pub fn Book.fresh() -> Book { Book { notes: [Note {}] } }
+
+priv fn decode(text: str) -> Option<Book> {
+    let .Ok(book) = try std.json.decode<Book>(text) else { return .None }
+    if book.version != 1 || book.notes.is_empty() { return .None }
+    .Some(move book)
+}
+
+/// Reads the saved file. A missing file gives a fresh note. A damaged file is kept under another
+/// name, so nothing written is lost.
+pub fn load(path: str) -> Book needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(path)? { return Book.fresh() }
+    let bytes = std.sys.Fs.read(path)?
+    let text = std.text.from_utf8_slice(bytes) ?? ""
+    if decode(text) is .Some(book) { return move book }
+    std.sys.Fs.rename(path, "${path}.damaged-${std.time.wall_ns()}")?
+    Book.fresh()
+}
+
+/// Writes a temporary file first, then swaps it in, so a crash halfway leaves the old file whole.
+pub fn save(path: str, book: Book) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let text = std.json.encode(book)
+    std.sys.Fs.write_durable(path, std.bytes.of_str(text), .Ordered)?
+}

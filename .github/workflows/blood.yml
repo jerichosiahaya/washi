@@ -1,0 +1,63 @@
+name: Windows app in Blood
+
+on:
+  push:
+    branches: [blood]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: "0.0.29"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Blood
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" -OutFile "$env:RUNNER_TEMP\install.ps1"
+          & "$env:RUNNER_TEMP\install.ps1" -Version $env:BLOOD_VERSION -NoPathUpdate
+          "$env:LOCALAPPDATA\Programs\Blood\bin" >> $env:GITHUB_PATH
+          clang --version
+      - name: Get the libraries
+        working-directory: blood
+        run: |
+          blood --version
+          blood pkg fetch
+      - name: Check the code
+        working-directory: blood
+        run: blood check --all-errors --format=compact
+      - name: Test the saving code
+        if: always()
+        working-directory: blood
+        run: blood test --format=compact
+      - name: Build the app
+        if: always()
+        working-directory: blood
+        run: |
+          blood build washi.main -o washi-blood.exe
+          Get-Item washi-blood.exe | Select-Object Name, Length
+      - name: Keep the app file
+        uses: actions/upload-artifact@v7
+        with:
+          name: Washi-Blood-windows
+          path: blood/washi-blood.exe
+          if-no-files-found: error
+      - name: Run the app on a real desktop
+        run: scripts/check-windows.ps1 -App blood/washi-blood.exe -Out checks -Data io.github.jerichosiahaya.washi-blood
+      - name: Show the results on the run page
+        if: always()
+        run: |
+          $lines = Get-Content checks/result.txt
+          '```', $lines, '```' | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "::notice title=Desktop check::$($lines -join '%0A')"
+      - name: Keep the pictures and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: checks-blood
+          path: checks

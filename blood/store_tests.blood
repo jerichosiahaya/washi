@@ -1,0 +1,35 @@
+namespace washi
+
+test "a missing file gives one unpinned note" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        assert load("notes.json")? == Book.fresh()
+    }
+}
+
+test "a saved note comes back the same" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let note = Note { title: "Cafe", text: "Trim the long pause\n\"quotes\"", layer: "top", position: .Some(Position { x: -1200, y: 40 }) }
+        let book = Book { notes: [move note] }
+        save("notes.json", book)?
+        save("notes.json", book)?
+        assert load("notes.json")? == book
+    }
+}
+
+test "a file saved by the Rust version can be read" {
+    let text = r#"{"version": 1, "notes": [{"id": "n1", "title": "A", "text": "B\nC", "layer": "normal", "position": null}]}"#
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.write_text("notes.json", text)?
+        let book = load("notes.json")?
+        assert book.notes[0].text == "B\nC"
+        assert book.notes[0].position is .None
+    }
+}
+
+test "a damaged file is kept" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.write_text("notes.json", "{ half a file")?
+        assert load("notes.json")? == Book.fresh()
+        assert !(std.sys.Fs.exists("notes.json")?)
+    }
+}

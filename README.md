@@ -12,6 +12,8 @@
 
 Washi is an early version. It has one note.
 
+This branch also has [the same note written in Blood](blood/README.md), to compare with the Rust one.
+
 ## What it does
 
 | You can | How |

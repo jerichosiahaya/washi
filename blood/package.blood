@@ -1,0 +1,29 @@
+/// Washi: one paper sticky note, drawn with Blood's own `ui` library.
+Package {
+    name: "washi"
+    version: "0.1.0"
+    entry: "washi.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio, .Tty]
+    windows: Windows {
+        icon: "assets/icon.ico"
+        product: "Washi"
+        description: "Washi"
+    }
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "ui.doc", source: .Blood }
+        Dep { name: "ui.authority", source: .Blood }
+    ]
+    // Blood's library has no tray icon, and no way to keep a window unpinned or start a drag.
+    ffi: Ffi {
+        symbols: ["washi_*"]
+        windows: Link {
+            c_sources: ["win/desk.c"]
+            c_flags: ["-std=c23", "-DUNICODE", "-D_UNICODE", "-Wno-c23-extensions"]
+            libs: ["user32", "shell32", "dwmapi"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    }
+}

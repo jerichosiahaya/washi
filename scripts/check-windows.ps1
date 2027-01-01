@@ -1,10 +1,11 @@
 # Runs the real app on a Windows desktop and checks what it does.
 # Usage: scripts/check-windows.ps1 -App path\to\washi.exe -Out folder
-param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Out)
+# For the Blood version, add: -Data io.github.jerichosiahaya.washi-blood
+param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Out, [string]$Data = 'io.github.jerichosiahaya.washi')
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $App = (Resolve-Path $App).Path
-$saved = Join-Path $env:APPDATA 'io.github.jerichosiahaya.washi\notes.json'
+$saved = Join-Path $env:APPDATA "$Data\notes.json"
 if (Test-Path $saved) { throw "There is already a saved note at $saved. Move it first." }
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
