@@ -14,12 +14,12 @@ Washi is an early version. It has one note.
 
 ## What it does
 
-| | |
+| You can | How |
 | --- | --- |
 | **Drag** | Hold the tape or the bare paper and put the note anywhere. |
 | **Write** | Add a title and your words. The card straightens while you type. |
 | **Pin** | Press the pin to keep the note over other windows. Unpinned, they can cover it. |
-| **Remember** | Your words, the place and the pin come back after a restart. |
+| **Restart** | Your words, the place and the pin come back after a restart. |
 | **Find** | Click the tray icon to bring the note to the front. |
 
 The note has no window frame and no taskbar button. To quit, right-click the tray icon.
