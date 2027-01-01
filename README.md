@@ -28,13 +28,13 @@ The note has no window frame and no taskbar button. To quit, right-click the tra
 
 You need 64-bit Windows 11, or Windows 10 with the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-There is no release yet, so the app file comes from the latest build:
-
-1. Sign in to GitHub and open [the builds](https://github.com/jerichosiahaya/washi/actions/workflows/windows.yml?query=branch%3Amain+is%3Asuccess).
-2. Open the newest one and download **Washi-windows** at the bottom.
-3. Unzip it and open `washi.exe`. There is nothing to install.
+1. Open [the newest release](https://github.com/jerichosiahaya/washi/releases).
+2. Download the file that ends in **Rust.exe**.
+3. Open it. There is nothing to install.
 
 The app is not signed, so Windows may say "Windows protected your PC". If you trust this repo, choose **More info**, then **Run anyway**.
+
+The file that ends in **Blood.exe** is an experiment: [the same note written in Blood](https://github.com/jerichosiahaya/washi/tree/blood/blood).
 
 ## Your note stays on your PC
 
@@ -44,7 +44,7 @@ Washi saves to one plain file and sends your note nowhere:
 %APPDATA%\io.github.jerichosiahaya.washi\notes.json
 ```
 
-To remove Washi, quit it and delete `washi.exe`. Then delete the `io.github.jerichosiahaya.washi` folder in both `%APPDATA%` and `%LOCALAPPDATA%`.
+To remove Washi, quit it and delete the file you downloaded. Then delete the `io.github.jerichosiahaya.washi` folder in both `%APPDATA%` and `%LOCALAPPDATA%`.
 
 ## What is planned
 
@@ -75,6 +75,10 @@ The app file is `src-tauri/target/release/washi.exe`.
 | Desktop check | `scripts/check-windows.ps1` |
 
 The desktop check types, drags, pins and restarts the real app, then measures its memory. GitHub Actions runs it on every push. It moves the mouse, so leave the PC alone if you run it yourself. The tray menu can also open 7 extra notes for a memory test. Those are not saved.
+
+### Make a release
+
+Push a version tag on `main`, such as `v0.2.0`. GitHub Actions builds and tests both versions, then publishes them with the text in `docs/release-notes.md`. Change that text and the version numbers first.
 
 ## Made with
 

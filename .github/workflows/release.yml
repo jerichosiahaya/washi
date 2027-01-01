@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: # builds and tests both files, publishes nothing
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    uses: ./.github/workflows/windows.yml
+  blood:
+    uses: jerichosiahaya/washi/.github/workflows/blood.yml@blood
+
+  files:
+    needs: [rust, blood]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: Washi-*
+          path: built
+      - name: Name the files
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || version=test
+          mkdir files
+          cp built/Washi-windows/washi.exe "files/Washi-$version-Rust.exe"
+          cp built/Washi-Blood-windows/washi-blood.exe "files/Washi-$version-Blood.exe"
+          cd files && sha256sum *.exe | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: files
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-files
+          path: files
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --prerelease \
+            --title "Washi ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
+      - name: Download them again without signing in
+        run: |
+          mkdir again && cd again
+          for f in ../files/*; do
+            curl -fsSL --retry 5 --retry-all-errors -O "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "$f")"
+          done
+          sha256sum -c ../files/SHA256SUMS.txt
